@@ -190,6 +190,23 @@ def model_metrics():
         return None
 
 
+@st.cache_resource(show_spinner=False)
+def ensure_classifier() -> bool:
+    """Train the needs classifier once per server if its file is missing (e.g. on a fresh deploy)."""
+    from ml.train import ensure_model
+    from ml.needs_model import DEFAULT_MODEL_PATH
+
+    if DEFAULT_MODEL_PATH.exists():
+        return True
+    with st.spinner("First start: downloading disaster messages and training the needs classifier. "
+                    "This takes about a minute and only happens once."):
+        return ensure_model()
+
+
+if not ensure_classifier():
+    st.warning("The needs classifier could not be trained here, so triage is using keyword rules only. "
+               "Everything else works normally.")
+
 supervisor = SupervisorAgent(
     fairness_weight=fairness,
     diminishing_returns=diminishing,

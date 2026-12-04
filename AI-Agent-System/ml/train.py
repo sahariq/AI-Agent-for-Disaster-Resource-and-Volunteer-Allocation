@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .needs_model import DEFAULT_MODEL_PATH, LABELS, NeedsClassifier, keyword_baseline
+from .needs_model import DEFAULT_MODEL_PATH, LABELS, NeedsClassifier, keyword_baseline, reset_model_cache
 
 BASE_URL = ("https://huggingface.co/api/datasets/community-datasets/"
             "disaster_response_messages/parquet/default/{split}/0.parquet")
@@ -96,6 +96,25 @@ def main() -> None:
     model.save(metadata={"test_micro_f1": ml["micro_f1"], "test_macro_f1": ml["macro_f1"]})
     METRICS_PATH.write_text(json.dumps(metrics, indent=2))
     print(f"\nSaved model to {DEFAULT_MODEL_PATH}\nSaved metrics to {METRICS_PATH}")
+
+
+def ensure_model() -> bool:
+    """
+    Make sure a trained model exists, training one if needed (used by the
+    dashboard on hosts where the model file is not in git). Returns True if a
+    model is available afterwards; never raises, so callers can fall back to
+    keyword rules.
+    """
+    if DEFAULT_MODEL_PATH.exists():
+        return True
+    try:
+        main()
+        return True
+    except Exception as e:  # no network, out of memory, ...
+        print(f"[ml.train] Could not train the needs classifier: {e}")
+        return False
+    finally:
+        reset_model_cache()
 
 
 if __name__ == "__main__":

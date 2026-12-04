@@ -11,9 +11,9 @@ and splits a limited pool of volunteers and specialist teams between zones fairl
 ![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
 ![PuLP](https://img.shields.io/badge/Optimization-PuLP%20%2F%20CBC-0A7A0A?style=for-the-badge)
 ![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-45%20passing-2ea44f?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Tests-46%20passing-2ea44f?style=for-the-badge)
 
-[Quick start](#-quick-start) · [How it works](#-how-it-works) · [Machine learning](#-machine-learning-needs-classifier) · [Optimization model](#-optimization-model) · [Dashboard](#-dashboard)
+[Quick start](#-quick-start) · [How it works](#-how-it-works) · [Machine learning](#-machine-learning-needs-classifier) · [Optimization model](#-optimization-model) · [Dashboard](#-dashboard) · [Deploy](#-deploy-free-on-streamlit-community-cloud)
 
 <br>
 
@@ -49,19 +49,20 @@ python -m venv .venv
 # macOS/Linux:  source .venv/bin/activate
 
 pip install -r requirements.txt
+```
+
+Open the dashboard (from the repository root):
+
+```bash
+streamlit run AI-Agent-System/app.py     # opens http://localhost:8501
+```
+
+On first start it downloads 3.6 MB of disaster messages and trains the needs classifier, which takes about a minute and only happens once. To train ahead of time instead, run `cd AI-Agent-System && python -m ml.train`.
+
+Or use the command line:
+
+```bash
 cd AI-Agent-System
-python -m ml.train        # one-time: downloads 3.6 MB of data, trains in ~1 minute
-```
-
-Then either open the dashboard:
-
-```bash
-streamlit run app.py      # opens http://localhost:8501
-```
-
-or use the command line:
-
-```bash
 python main.py                         # first scenario
 python main.py --all                   # all three bundled scenarios
 python main.py --scenario wildfire     # by number or name
@@ -70,7 +71,7 @@ python main.py --json                  # machine-readable output
 ```
 
 > [!TIP]
-> Skipping `python -m ml.train` is fine. Triage then falls back to keyword rules and everything else works the same.
+> The command line doesn't train the classifier by itself. Without it, triage falls back to keyword rules and everything else works the same.
 
 ---
 
@@ -228,7 +229,7 @@ Full derivation: [`docs/model.md`](docs/model.md).
 
 ## 🗺️ Dashboard
 
-`streamlit run app.py` opens the **Response Ops Console**:
+`streamlit run AI-Agent-System/app.py` opens the **Response Ops Console**:
 
 - **Status bar.** Solver status, whether the plan came from cache, triage method, and classifier F1.
 - **Readouts.** Volunteers deployed, lowest zone coverage, active zones, teams dispatched, solve time.
@@ -240,6 +241,24 @@ Full derivation: [`docs/model.md`](docs/model.md).
 - **Coordinator briefing.** The plan in plain language.
 
 Use the sidebar to switch scenarios, change the number of volunteers, tune the planning rules, and paste field reports. The plan updates immediately.
+
+---
+
+## ☁️ Deploy (free) on Streamlit Community Cloud
+
+1. Push this repository to GitHub.
+2. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub, and choose **Create app**.
+3. Fill in:
+   - **Repository:** your fork of this repo
+   - **Branch:** the branch you want to deploy
+   - **Main file path:** `AI-Agent-System/app.py`
+   - **Advanced settings → Python version:** 3.12
+4. Click **Deploy**. Dependencies install from `requirements.txt`, and the theme comes from `.streamlit/config.toml`.
+
+The first visit after each deploy or restart trains the classifier (about a minute, with a progress message). After that, visits are instant. If training fails on the host, the app says so and runs with keyword rules.
+
+> [!NOTE]
+> Free apps go to sleep after a few days without visitors. The next visitor wakes the app and waits through the first-start training again.
 
 ---
 
@@ -315,7 +334,7 @@ Generated at runtime and git-ignored: `LTM/`, `supervisor_log.jsonl`, `ml_data/`
 ## 🧪 Testing
 
 ```bash
-python -m pytest            # from the repository root: 45 tests
+python -m pytest            # from the repository root: 46 tests
 ```
 
 Covers impossible inputs (zero volunteers, zones with no resources, more minimums than volunteers, invalid data), each objective term, the cache, report parsing, team assignment, the classifier, and the full pipeline.
@@ -339,6 +358,7 @@ python benchmark.py
 |---|---|
 | `cannot import name 'PULP_CBC_CMD'` | PuLP 4 removed the bundled solver. `pip install "PuLP<4"` (already pinned) |
 | Dashboard says "keyword rules only" | Run `python -m ml.train` in `AI-Agent-System` |
+| Hosted app stuck on "First start" for minutes | Check the app logs on Streamlit Cloud. If the dataset download failed, reboot the app |
 | Want fresh plans, not cached ones | Delete `AI-Agent-System/LTM/` or untick "Reuse cached plans" |
 | `UnicodeEncodeError` from phase scripts | Set `PYTHONUTF8=1` |
 

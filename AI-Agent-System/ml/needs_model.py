@@ -179,3 +179,8 @@ def get_default_model(path: Path = DEFAULT_MODEL_PATH) -> Optional[NeedsClassifi
             print(f"[needs_model] Could not load {path}: {e}. Falling back to keyword rules.")
             _cached[key] = None
     return _cached[key]
+
+
+def reset_model_cache() -> None:
+    """Forget cached load results, e.g. after training a new model file."""
+    _cached.clear()

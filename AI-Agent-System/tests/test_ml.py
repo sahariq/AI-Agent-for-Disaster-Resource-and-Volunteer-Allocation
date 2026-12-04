@@ -129,3 +129,15 @@ def test_trained_model_on_realistic_reports():
     assert "search_and_rescue" in model.needs("Several families trapped under collapsed houses, please send rescue")
     assert "food" in model.needs("We have not eaten in three days, we need food and water")
     assert "medical_help" in model.needs("Many injured people here and no doctor, we need medical help")
+
+
+def test_ensure_model_falls_back_when_training_fails(tmp_path, monkeypatch):
+    import ml.train as train
+
+    monkeypatch.setattr(train, "DEFAULT_MODEL_PATH", tmp_path / "missing.joblib")
+
+    def boom():
+        raise OSError("no network")
+
+    monkeypatch.setattr(train, "main", boom)
+    assert train.ensure_model() is False
