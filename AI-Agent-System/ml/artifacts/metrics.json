@@ -1,0 +1,308 @@
+{
+  "dataset": "community-datasets/disaster_response_messages",
+  "split_sizes": {
+    "train": 20877,
+    "validation": 2557,
+    "test": 2620
+  },
+  "model": {
+    "micro_f1": 0.6635,
+    "macro_f1": 0.5905,
+    "per_label": {
+      "request": {
+        "precision": 0.851,
+        "recall": 0.651,
+        "f1": 0.738,
+        "support": 499
+      },
+      "medical_help": {
+        "precision": 0.493,
+        "recall": 0.5,
+        "f1": 0.497,
+        "support": 220
+      },
+      "medical_products": {
+        "precision": 0.456,
+        "recall": 0.766,
+        "f1": 0.571,
+        "support": 107
+      },
+      "search_and_rescue": {
+        "precision": 0.471,
+        "recall": 0.593,
+        "f1": 0.525,
+        "support": 27
+      },
+      "death": {
+        "precision": 0.791,
+        "recall": 0.581,
+        "f1": 0.67,
+        "support": 124
+      },
+      "missing_people": {
+        "precision": 0.667,
+        "recall": 0.75,
+        "f1": 0.706,
+        "support": 16
+      },
+      "security": {
+        "precision": 0.152,
+        "recall": 0.467,
+        "f1": 0.23,
+        "support": 15
+      },
+      "water": {
+        "precision": 0.85,
+        "recall": 0.724,
+        "f1": 0.782,
+        "support": 196
+      },
+      "food": {
+        "precision": 0.815,
+        "recall": 0.85,
+        "f1": 0.832,
+        "support": 326
+      },
+      "shelter": {
+        "precision": 0.756,
+        "recall": 0.77,
+        "f1": 0.763,
+        "support": 230
+      },
+      "clothing": {
+        "precision": 0.821,
+        "recall": 0.622,
+        "f1": 0.708,
+        "support": 37
+      },
+      "refugees": {
+        "precision": 0.5,
+        "recall": 0.568,
+        "f1": 0.532,
+        "support": 74
+      },
+      "buildings": {
+        "precision": 0.517,
+        "recall": 0.67,
+        "f1": 0.583,
+        "support": 115
+      },
+      "electricity": {
+        "precision": 0.667,
+        "recall": 0.286,
+        "f1": 0.4,
+        "support": 42
+      },
+      "transport": {
+        "precision": 0.586,
+        "recall": 0.315,
+        "f1": 0.41,
+        "support": 130
+      },
+      "hospitals": {
+        "precision": 0.226,
+        "recall": 0.667,
+        "f1": 0.338,
+        "support": 18
+      },
+      "infrastructure_related": {
+        "precision": 0.137,
+        "recall": 0.57,
+        "f1": 0.221,
+        "support": 79
+      },
+      "floods": {
+        "precision": 0.824,
+        "recall": 0.667,
+        "f1": 0.737,
+        "support": 246
+      },
+      "storm": {
+        "precision": 0.685,
+        "recall": 0.808,
+        "f1": 0.741,
+        "support": 234
+      },
+      "fire": {
+        "precision": 0.243,
+        "recall": 0.818,
+        "f1": 0.375,
+        "support": 11
+      },
+      "earthquake": {
+        "precision": 0.845,
+        "recall": 0.938,
+        "f1": 0.889,
+        "support": 227
+      },
+      "cold": {
+        "precision": 0.714,
+        "recall": 0.778,
+        "f1": 0.745,
+        "support": 45
+      }
+    }
+  },
+  "keyword_baseline": {
+    "micro_f1": 0.5857,
+    "macro_f1": 0.5331,
+    "per_label": {
+      "request": {
+        "precision": 0.54,
+        "recall": 0.615,
+        "f1": 0.575,
+        "support": 499
+      },
+      "medical_help": {
+        "precision": 0.605,
+        "recall": 0.223,
+        "f1": 0.326,
+        "support": 220
+      },
+      "medical_products": {
+        "precision": 0.598,
+        "recall": 0.458,
+        "f1": 0.519,
+        "support": 107
+      },
+      "search_and_rescue": {
+        "precision": 0.34,
+        "recall": 0.667,
+        "f1": 0.45,
+        "support": 27
+      },
+      "death": {
+        "precision": 0.725,
+        "recall": 0.637,
+        "f1": 0.678,
+        "support": 124
+      },
+      "missing_people": {
+        "precision": 0.226,
+        "recall": 0.75,
+        "f1": 0.348,
+        "support": 16
+      },
+      "security": {
+        "precision": 0.155,
+        "recall": 0.6,
+        "f1": 0.247,
+        "support": 15
+      },
+      "water": {
+        "precision": 0.661,
+        "recall": 0.964,
+        "f1": 0.784,
+        "support": 196
+      },
+      "food": {
+        "precision": 0.535,
+        "recall": 0.834,
+        "f1": 0.652,
+        "support": 326
+      },
+      "shelter": {
+        "precision": 0.711,
+        "recall": 0.622,
+        "f1": 0.664,
+        "support": 230
+      },
+      "clothing": {
+        "precision": 0.635,
+        "recall": 0.892,
+        "f1": 0.742,
+        "support": 37
+      },
+      "refugees": {
+        "precision": 0.43,
+        "recall": 0.459,
+        "f1": 0.444,
+        "support": 74
+      },
+      "buildings": {
+        "precision": 0.357,
+        "recall": 0.739,
+        "f1": 0.482,
+        "support": 115
+      },
+      "electricity": {
+        "precision": 0.43,
+        "recall": 0.81,
+        "f1": 0.562,
+        "support": 42
+      },
+      "transport": {
+        "precision": 0.237,
+        "recall": 0.462,
+        "f1": 0.313,
+        "support": 130
+      },
+      "hospitals": {
+        "precision": 0.359,
+        "recall": 0.778,
+        "f1": 0.491,
+        "support": 18
+      },
+      "infrastructure_related": {
+        "precision": 0.089,
+        "recall": 0.177,
+        "f1": 0.118,
+        "support": 79
+      },
+      "floods": {
+        "precision": 0.968,
+        "recall": 0.61,
+        "f1": 0.748,
+        "support": 246
+      },
+      "storm": {
+        "precision": 0.754,
+        "recall": 0.457,
+        "f1": 0.569,
+        "support": 234
+      },
+      "fire": {
+        "precision": 0.263,
+        "recall": 0.909,
+        "f1": 0.408,
+        "support": 11
+      },
+      "earthquake": {
+        "precision": 0.945,
+        "recall": 0.916,
+        "f1": 0.931,
+        "support": 227
+      },
+      "cold": {
+        "precision": 0.548,
+        "recall": 0.889,
+        "f1": 0.678,
+        "support": 45
+      }
+    }
+  },
+  "thresholds": {
+    "request": 0.675,
+    "medical_help": 0.55,
+    "medical_products": 0.45,
+    "search_and_rescue": 0.675,
+    "death": 0.7,
+    "missing_people": 0.625,
+    "security": 0.425,
+    "water": 0.725,
+    "food": 0.425,
+    "shelter": 0.625,
+    "clothing": 0.825,
+    "refugees": 0.55,
+    "buildings": 0.525,
+    "electricity": 0.8,
+    "transport": 0.725,
+    "hospitals": 0.225,
+    "infrastructure_related": 0.4,
+    "floods": 0.6,
+    "storm": 0.5,
+    "fire": 0.25,
+    "earthquake": 0.45,
+    "cold": 0.65
+  }
+}

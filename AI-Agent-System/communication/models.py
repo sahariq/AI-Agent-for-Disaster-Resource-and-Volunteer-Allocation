@@ -1,12 +1,15 @@
-from pydantic import BaseModel
-from typing import Dict, Any, Optional
-from datetime import datetime
 import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+from pydantic import BaseModel
+
 
 class Task(BaseModel):
     name: str
     priority: int
     parameters: Dict[str, Any]
+
 
 class Message(BaseModel):
     message_id: str
@@ -20,12 +23,12 @@ class Message(BaseModel):
     timestamp: str
 
     @staticmethod
-    def new(sender: str, recipient: str, msg_type: str, **kwargs):
+    def new(sender: str, recipient: str, msg_type: str, **kwargs) -> "Message":
         return Message(
             message_id=str(uuid.uuid4()),
             sender=sender,
             recipient=recipient,
             type=msg_type,
-            timestamp=datetime.utcnow().isoformat(),
-            **kwargs
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            **kwargs,
         )

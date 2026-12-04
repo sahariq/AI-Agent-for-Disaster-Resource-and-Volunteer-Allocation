@@ -1,222 +1,291 @@
 """
 Volunteer Allocation Optimizer
 
-Mathematical optimization model for allocating volunteers across disaster zones.
-Uses linear/integer programming to maximize impact while respecting constraints.
+Integer program that allocates volunteers across disaster zones.
+
+Objective (maximised):
+    sum_z sum_k  severity_z * decay^k * y_zk            severity impact with diminishing returns
+  + equity_weight * W * t                                 lift the worst-served zone's coverage
+  - reassignment_penalty * sum_z |x_z - previous_z|       stability when re-planning
+
+where x_z = sum_k y_zk is the (integer) number of volunteers sent to zone z,
+t <= x_z / required_z for every zone with a requirement, and W rescales t into
+the same units as the severity term.
+
+Constraints: total volunteer budget, per-zone capacity, resource coupling,
+and fairness floors (proportional to severity) that are always kept feasible.
 """
 
-from pulp import LpProblem, LpMaximize, LpVariable, LpInteger, lpSum, value, PULP_CBC_CMD
-from typing import List, Dict
+import math
 import time
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+from pulp import (
+    LpProblem,
+    LpMaximize,
+    LpVariable,
+    LpInteger,
+    LpContinuous,
+    LpStatus,
+    LpStatusOptimal,
+    lpSum,
+    value,
+    PULP_CBC_CMD,
+)
+
+
+class AllocationError(Exception):
+    """Raised when inputs are invalid or the solver finds no optimal plan."""
 
 
 class VolunteerAllocator:
     """
     Optimizes volunteer allocation across disaster zones using integer programming.
-    
-    Features:
-    - Severity-based prioritization
-    - Capacity constraints (Phase 3)
-    - Resource coupling (Phase 4)
-    - Multi-objective fairness (Phase 5)
-    - Integer decision variables (Phase 6)
+
+    Args:
+        fairness_weight: Share of volunteers (0-1) reserved as per-zone minimums,
+            split in proportion to severity. Values above 1 are treated as 1.
+        diminishing_returns: 0-1. Each extra volunteer in a zone is worth this much
+            less than the previous one (0 = every volunteer counts the same).
+        equity_weight: >= 0. How strongly to raise the coverage (allocated/required)
+            of the worst-served zone (0 = off).
+        reassignment_penalty: >= 0. Cost per volunteer moved relative to
+            `previous_allocation` when re-planning.
     """
-    
-    def __init__(self, fairness_weight: float = 0.0):
-        """
-        Initialize the allocator.
-        
-        Args:
-            fairness_weight: Fairness parameter (0 = pure severity, 1 = guaranteed minimum).
-                           When > 0, ensures each zone gets minimum baseline allocation
-                           proportional to severity before optimizing remainder.
-                           Recommended: 0.6 (balanced fairness + severity priority).
-        """
+
+    MODEL_VERSION = "0.3.0"
+
+    def __init__(
+        self,
+        fairness_weight: float = 0.0,
+        diminishing_returns: float = 0.0,
+        equity_weight: float = 0.0,
+        reassignment_penalty: float = 0.0,
+    ):
+        if fairness_weight < 0:
+            raise ValueError("fairness_weight must be >= 0")
+        if not 0 <= diminishing_returns < 1:
+            raise ValueError("diminishing_returns must be in [0, 1)")
+        if equity_weight < 0 or reassignment_penalty < 0:
+            raise ValueError("equity_weight and reassignment_penalty must be >= 0")
         self.fairness_weight = fairness_weight
-        self.model_version = "0.2.0"  # Updated for simplified fairness
-    
+        self.diminishing_returns = diminishing_returns
+        self.equity_weight = equity_weight
+        self.reassignment_penalty = reassignment_penalty
+        self.model_version = self.MODEL_VERSION
+
+    # ------------------------------------------------------------------
+    # Input handling
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _validate(zones: List[Dict], total_volunteers: int) -> None:
+        if not isinstance(total_volunteers, int) or total_volunteers < 0:
+            raise AllocationError(f"total_volunteers must be a non-negative integer, got {total_volunteers!r}")
+        seen = set()
+        for zone in zones:
+            zid = zone.get("id")
+            if zid is None:
+                raise AllocationError(f"zone is missing an 'id': {zone}")
+            if zid in seen:
+                raise AllocationError(f"duplicate zone id {zid!r}")
+            seen.add(zid)
+            sev = zone.get("severity")
+            if not isinstance(sev, (int, float)) or sev < 0:
+                raise AllocationError(f"zone {zid!r} needs a non-negative numeric 'severity', got {sev!r}")
+            for key in ("required_volunteers", "capacity", "resources_available"):
+                if key in zone and (not isinstance(zone[key], (int, float)) or zone[key] < 0):
+                    raise AllocationError(f"zone {zid!r} has invalid {key}={zone[key]!r}")
+            ratio = zone.get("min_resources_per_volunteer")
+            if ratio is not None and (not isinstance(ratio, (int, float)) or ratio < 0):
+                raise AllocationError(f"zone {zid!r} has invalid min_resources_per_volunteer={ratio!r}")
+
+    @staticmethod
+    def _upper_bound(zone: Dict, total_volunteers: int) -> int:
+        """Most volunteers a zone can usefully take (capacity, resources, budget)."""
+        ub = zone.get("capacity", zone.get("required_volunteers", total_volunteers))
+        ratio = zone.get("min_resources_per_volunteer")
+        if ratio and "resources_available" in zone:
+            ub = min(ub, zone["resources_available"] / ratio)
+        return max(0, min(int(math.floor(ub)), total_volunteers))
+
+    def _fairness_floors(self, zones: List[Dict], ubs: Dict[str, int], total: int):
+        """
+        Per-zone minimums proportional to severity. Always feasible: each floor is
+        capped at the zone's upper bound, and floors are scaled down if together
+        they exceed the budget. Returns (floors, relaxed_flag).
+        """
+        floors = {z["id"]: 0 for z in zones}
+        weight = min(self.fairness_weight, 1.0)
+        total_severity = sum(z["severity"] for z in zones)
+        if weight <= 0 or total_severity <= 0 or total == 0:
+            return floors, False
+
+        reserved = total * weight
+        relaxed = self.fairness_weight > 1.0
+        for z in zones:
+            ideal = math.floor(z["severity"] / total_severity * reserved)
+            floors[z["id"]] = min(ideal, ubs[z["id"]])
+            if floors[z["id"]] < ideal:
+                relaxed = True
+
+        # Integer flooring keeps sum <= reserved <= total, so no scaling is needed
+        # in practice; guard anyway.
+        while sum(floors.values()) > total:
+            relaxed = True
+            biggest = max(floors, key=floors.get)
+            floors[biggest] -= 1
+        return floors, relaxed
+
+    # ------------------------------------------------------------------
+    # Solve
+    # ------------------------------------------------------------------
     def allocate(
         self,
         zones: List[Dict],
-        total_volunteers: int
+        total_volunteers: int,
+        previous_allocation: Optional[Dict[str, int]] = None,
     ) -> Dict:
         """
-        Solve optimal volunteer allocation problem.
-        
+        Solve the allocation problem.
+
         Args:
-            zones: List of zone dictionaries with keys:
-                - id: Zone identifier (str)
-                - severity: Priority level 1-10 (int)
-                - required_volunteers: Desired volunteers (int)
-                - capacity: Max volunteers zone can hold (int) [Phase 3]
-                - resources_available: Total resource units (int) [Phase 4]
-                - min_resources_per_volunteer: Resource ratio (float) [Phase 4]
-            total_volunteers: Total volunteers available to allocate (int)
-            
-        Returns:
-            Dictionary with:
-                - allocation_plan: List of allocation results per zone
-                - remaining_volunteers: Unallocated volunteers
-                - objective_value: Optimal objective function value
-                - solve_time_seconds: Time to solve (seconds)
-                - model_type: "Integer Program" or "Linear Program"
-                - timestamp: ISO format timestamp
+            zones: dicts with id, severity and optionally required_volunteers,
+                capacity, resources_available, min_resources_per_volunteer.
+            total_volunteers: volunteers available.
+            previous_allocation: {zone_id: volunteers} from the last plan. When
+                given with reassignment_penalty > 0, moving volunteers costs.
+
+        Raises:
+            AllocationError: invalid inputs, or the solver did not reach optimality.
         """
-        
-        # Start timing
+        self._validate(zones, total_volunteers)
         start_time = time.time()
-        
-        # Create the optimization problem
+
         prob = LpProblem("Disaster_Volunteer_Allocation", LpMaximize)
-        
-        # Decision variables: x[zone_id] = number of volunteers allocated
+        ubs = {z["id"]: self._upper_bound(z, total_volunteers) for z in zones}
+        floors, fairness_relaxed = self._fairness_floors(zones, ubs, total_volunteers)
+
         x = {
-            zone['id']: LpVariable(
-                f"x_{zone['id']}", 
-                lowBound=0,
-                upBound=zone.get('capacity', zone.get('required_volunteers', total_volunteers)),
-                cat=LpInteger
-            )
-            for zone in zones
+            zid: LpVariable(f"x_{i}", lowBound=floors[zid], upBound=ubs[zid], cat=LpInteger)
+            for i, zid in enumerate(ubs)
         }
-        
-        # Objective function: Maximize severity-weighted impact
-        severity_impact = lpSum([zone['severity'] * x[zone['id']] for zone in zones])
-        prob += severity_impact, "Maximize_Severity_Impact"
-        
-        # Constraint 1: Total volunteer budget
-        prob += (
-            lpSum([x[zone['id']] for zone in zones]) <= total_volunteers
-        ), "Total_Volunteer_Budget"
-        
-        # Constraint 1b: Fairness - Minimum allocation guarantee
-        # Each zone gets a minimum baseline proportional to its severity
-        if self.fairness_weight > 0 and len(zones) > 0:
-            total_severity = sum(zone['severity'] for zone in zones)
-            if total_severity > 0:
-                # Reserve a portion of volunteers for minimum allocations
-                reserved_for_min = total_volunteers * self.fairness_weight
-                
-                for zone in zones:
-                    # Minimum allocation: proportional share of reserved volunteers
-                    # Using float to preserve precision, solver will round to int
-                    min_allocation = (zone['severity'] / total_severity) * reserved_for_min
-                    
-                    # Ensure each zone gets at least this minimum (rounded up)
-                    # This ensures no zone gets completely ignored
-                    prob += (
-                        x[zone['id']] >= min_allocation
-                    ), f"Fairness_Minimum_{zone['id']}"
-        
-        # Constraint 2: Per-zone capacity limits
-        for zone in zones:
-            zone_id = zone['id']
-            if 'capacity' in zone:
-                prob += (
-                    x[zone_id] <= zone['capacity']
-                ), f"Capacity_Limit_{zone_id}"
-        
-        # Constraint 3: Resource coupling
-        # Volunteers need minimum resources to be effective
-        for zone in zones:
-            zone_id = zone['id']
-            if 'resources_available' in zone and 'min_resources_per_volunteer' in zone:
-                prob += (
-                    x[zone_id] * zone['min_resources_per_volunteer'] 
-                    <= zone['resources_available']
-                ), f"Resource_Coupling_{zone_id}"
-        
-        # Solve the problem
-        prob.solve(PULP_CBC_CMD(msg=0))  # msg=0 suppresses solver output
-        
-        # Calculate solve time
+
+        # Diminishing returns: split x_z into unit tranches with decaying value.
+        decay = 1.0 - self.diminishing_returns
+        objective_terms = []
+        for i, z in enumerate(zones):
+            zid = z["id"]
+            if decay == 1.0:
+                objective_terms.append(z["severity"] * x[zid])
+                continue
+            tranches = [
+                LpVariable(f"y_{i}_{k}", lowBound=0, upBound=1, cat=LpContinuous)
+                for k in range(ubs[zid])
+            ]
+            prob += x[zid] == lpSum(tranches), f"Tranches_{i}"
+            objective_terms += [z["severity"] * decay ** k * y for k, y in enumerate(tranches)]
+
+        # Equity: raise the minimum coverage across zones that state a requirement.
+        needy = [z for z in zones if z.get("required_volunteers", 0) > 0]
+        if self.equity_weight > 0 and needy:
+            t = LpVariable("min_coverage", lowBound=0, upBound=1)
+            for i, z in enumerate(needy):
+                prob += t * z["required_volunteers"] <= x[z["id"]], f"Coverage_{i}"
+            scale = max(z["severity"] for z in zones) * sum(z["required_volunteers"] for z in needy) / len(needy)
+            objective_terms.append(self.equity_weight * scale * t)
+
+        # Stability: penalise moving volunteers relative to the previous plan.
+        if previous_allocation and self.reassignment_penalty > 0:
+            for i, zid in enumerate(ubs):
+                prev = previous_allocation.get(zid, 0)
+                d = LpVariable(f"moved_{i}", lowBound=0)
+                prob += d >= x[zid] - prev, f"MoveUp_{i}"
+                prob += d >= prev - x[zid], f"MoveDown_{i}"
+                objective_terms.append(-self.reassignment_penalty * d)
+
+        prob += lpSum(objective_terms), "Objective"
+        prob += lpSum(x.values()) <= total_volunteers, "Total_Volunteer_Budget"
+
+        if zones:
+            prob.solve(PULP_CBC_CMD(msg=0))
+            if prob.status != LpStatusOptimal:
+                raise AllocationError(f"Solver did not find an optimal plan (status: {LpStatus[prob.status]})")
         solve_time = time.time() - start_time
-        
-        # Extract results
+
+        # ------------------------------------------------------------------
+        # Results
+        # ------------------------------------------------------------------
         allocation_plan = []
-        for zone in zones:
-            allocated = int(value(x[zone['id']]))
-            
-            # Calculate satisfaction percentage
-            satisfaction = 0
-            if zone.get('required_volunteers', 0) > 0:
-                satisfaction = (allocated / zone['required_volunteers']) * 100
-            
-            # Calculate capacity usage percentage
-            capacity_used = 0
-            if 'capacity' in zone and zone['capacity'] > 0:
-                capacity_used = (allocated / zone['capacity']) * 100
-            
-            # Calculate resource usage
-            resources_used = 0
-            resources_used_pct = 0
-            if 'min_resources_per_volunteer' in zone:
-                resources_used = allocated * zone['min_resources_per_volunteer']
-                if 'resources_available' in zone and zone['resources_available'] > 0:
-                    resources_used_pct = (resources_used / zone['resources_available']) * 100
-            
+        for z in zones:
+            zid = z["id"]
+            allocated = int(round(value(x[zid]) or 0))
+            required = z.get("required_volunteers", 0)
+            ratio = z.get("min_resources_per_volunteer")
+            resources_used = allocated * ratio if ratio is not None else None
             allocation_plan.append({
-                "zone_id": zone['id'],
-                "severity": zone['severity'],
-                "required": zone.get('required_volunteers', 0),
-                "capacity": zone.get('capacity', None),
+                "zone_id": zid,
+                "severity": z["severity"],
+                "required": required,
+                "capacity": z.get("capacity"),
+                "max_usable": ubs[zid],
+                "fairness_floor": floors[zid],
                 "allocated": allocated,
-                "satisfaction_pct": round(satisfaction, 1),
-                "capacity_used_pct": round(capacity_used, 1) if 'capacity' in zone else None,
-                "resources_used": round(resources_used, 1) if 'min_resources_per_volunteer' in zone else None,
-                "resources_used_pct": round(resources_used_pct, 1) if 'resources_available' in zone else None
+                "satisfaction_pct": round(allocated / required * 100, 1) if required else 0,
+                "capacity_used_pct": round(allocated / z["capacity"] * 100, 1) if z.get("capacity") else None,
+                "resources_used": round(resources_used, 1) if resources_used is not None else None,
+                "resources_used_pct": (
+                    round(resources_used / z["resources_available"] * 100, 1)
+                    if resources_used is not None and z.get("resources_available") else None
+                ),
             })
-        
-        # Calculate totals
-        total_allocated = sum(entry['allocated'] for entry in allocation_plan)
-        
-        # Calculate fairness metrics
-        allocations = [entry['allocated'] for entry in allocation_plan]
-        if len(allocations) > 0:
-            mean_allocation = sum(allocations) / len(allocations)
-            variance = sum((a - mean_allocation) ** 2 for a in allocations) / len(allocations)
-            std_deviation = variance ** 0.5
-        else:
-            mean_allocation = 0
-            variance = 0
-            std_deviation = 0
-        
-        # Build result dictionary
-        result = {
+
+        allocations = [a["allocated"] for a in allocation_plan]
+        total_allocated = sum(allocations)
+        n = len(allocations)
+        mean = total_allocated / n if n else 0
+        variance = sum((a - mean) ** 2 for a in allocations) / n if n else 0
+        std = variance ** 0.5
+        coverages = [a["allocated"] / a["required"] for a in allocation_plan if a["required"]]
+
+        return {
             "allocation_plan": allocation_plan,
             "remaining_volunteers": total_volunteers - total_allocated,
-            "objective_value": round(value(prob.objective), 2),
+            "objective_value": round(value(prob.objective) or 0, 2) if zones else 0,
             "solve_time_seconds": round(solve_time, 4),
             "model_type": "Integer Program",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "fairness_weight": self.fairness_weight,
+            "fairness_relaxed": fairness_relaxed,
             "fairness_metrics": {
-                "mean_allocation": round(mean_allocation, 2),
+                "mean_allocation": round(mean, 2),
                 "variance": round(variance, 2),
-                "std_deviation": round(std_deviation, 2),
-                "coefficient_of_variation": round(std_deviation / mean_allocation * 100, 2) if mean_allocation > 0 else 0
+                "std_deviation": round(std, 2),
+                "coefficient_of_variation": round(std / mean * 100, 2) if mean > 0 else 0,
+                "min_coverage_pct": round(min(coverages) * 100, 1) if coverages else None,
             },
-            "solver_status": prob.status
+            "volunteers_moved": (
+                sum(abs(a["allocated"] - previous_allocation.get(a["zone_id"], 0)) for a in allocation_plan)
+                if previous_allocation else None
+            ),
+            "solver_status": LpStatus[prob.status] if zones else "Optimal",
         }
-        
-        return result
-    
+
     def get_model_info(self) -> Dict:
-        """
-        Get information about the optimization model.
-        
-        Returns:
-            Dictionary with model metadata
-        """
         return {
             "version": self.model_version,
             "fairness_weight": self.fairness_weight,
+            "diminishing_returns": self.diminishing_returns,
+            "equity_weight": self.equity_weight,
+            "reassignment_penalty": self.reassignment_penalty,
             "features": {
                 "severity_optimization": True,
-                "capacity_constraints": True,       # Per-zone maximum volunteer limits
-                "resource_coupling": True,          # Equipment availability constraints
-                "fairness_penalty": self.fairness_weight > 0,  # Proportional minimum allocation guarantee
-                "integer_variables": True           # Whole volunteer allocation
-            }
+                "capacity_constraints": True,
+                "resource_coupling": True,
+                "fairness_penalty": self.fairness_weight > 0,
+                "diminishing_returns": self.diminishing_returns > 0,
+                "max_min_equity": self.equity_weight > 0,
+                "stable_replanning": self.reassignment_penalty > 0,
+                "integer_variables": True,
+            },
         }

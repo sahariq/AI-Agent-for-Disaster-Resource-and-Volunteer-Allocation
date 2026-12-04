@@ -1,10 +1,8 @@
 """
-Optimization module for disaster resource allocation.
-
-This module provides mathematical optimization models using linear/integer programming
-to allocate volunteers and resources across disaster zones optimally.
+Optimization models for disaster resource allocation (integer programming via PuLP/CBC).
 """
 
-from .volunteer_allocator import VolunteerAllocator
+from .volunteer_allocator import VolunteerAllocator, AllocationError
+from .team_assigner import TeamAssigner, haversine_km
 
-__all__ = ['VolunteerAllocator']
+__all__ = ["VolunteerAllocator", "AllocationError", "TeamAssigner", "haversine_km"]

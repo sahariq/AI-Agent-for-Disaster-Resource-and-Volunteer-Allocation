@@ -1,10 +1,14 @@
-Flask
-pandas
-numpy
-scikit-learn
-PuLP
-streamlit
-geopandas
-matplotlib
-pytest
-jupyter
+# Core
+PuLP>=2.7,<4        # PuLP 4 dropped the bundled CBC solver this project uses
+pydantic>=2,<3
+
+# Machine learning (needs classifier: python -m ml.train)
+scikit-learn>=1.5,<2
+pyarrow>=14          # reads the downloaded dataset
+
+# Dashboard (streamlit run AI-Agent-System/app.py)
+streamlit>=1.40,<2
+pandas>=2,<4
+
+# Tests
+pytest>=8,<10

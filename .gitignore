@@ -1,1 +1,13 @@
 /.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Generated at runtime
+AI-Agent-System/LTM/
+AI-Agent-System/supervisor_log.jsonl
+
+# ML: downloaded dataset and trained model (rebuild with `python -m ml.train`)
+AI-Agent-System/ml_data/
+AI-Agent-System/ml/artifacts/*.joblib
