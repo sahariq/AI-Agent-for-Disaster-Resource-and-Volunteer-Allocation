@@ -42,6 +42,7 @@ class SupervisorAgent:
         self.verbose = verbose
         self.log_file = Path(log_file or DEFAULT_LOG)
         self._reports: Dict[str, dict] = {}
+        self.trace: List[dict] = []  # message trace for the current run (for UIs)
         common = dict(ltm_root=ltm_root, outbox=self.receive_report, verbose=verbose)
         self.triage = TriageWorker("Worker_Triage", self.id, **common)
         self.worker = DisasterAllocationWorker(
@@ -87,6 +88,14 @@ class SupervisorAgent:
 
     def _log(self, msg_type: str, content: dict) -> None:
         entry = {"time": datetime.now(timezone.utc).isoformat(), "type": msg_type, "data": content}
+        self.trace.append({
+            "time": entry["time"],
+            "type": msg_type,
+            "sender": content.get("sender"),
+            "recipient": content.get("recipient"),
+            "task": (content.get("task") or {}).get("name"),
+            "status": content.get("status"),
+        })
         with open(self.log_file, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, default=str) + "\n")
 
@@ -102,6 +111,7 @@ class SupervisorAgent:
         previous_allocation: Optional[Dict[str, int]] = None,
     ) -> dict:
         teams = teams or []
+        self.trace = []
         triaged = self.dispatch(self.triage, protocol.TRIAGE_ZONES, {
             "zones": zones,
             "field_reports": field_reports,

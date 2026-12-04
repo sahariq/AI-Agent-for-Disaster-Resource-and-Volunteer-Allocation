@@ -15,6 +15,10 @@ and splits a limited pool of volunteers and specialist teams between zones fairl
 
 [Quick start](#-quick-start) · [How it works](#-how-it-works) · [Machine learning](#-machine-learning-needs-classifier) · [Optimization model](#-optimization-model) · [Dashboard](#-dashboard)
 
+<br>
+
+<img src="docs/dashboard.png" alt="Response Ops Console: operations map with dispatch arcs, zone coverage board, and live readouts" width="100%">
+
 </div>
 
 ---
@@ -224,14 +228,18 @@ Full derivation: [`docs/model.md`](docs/model.md).
 
 ## 🗺️ Dashboard
 
-`streamlit run app.py` opens an interactive view:
+`streamlit run app.py` opens the **Response Ops Console**:
 
-- **Sidebar.** Pick a scenario, set the number of volunteers, tune the fairness, diminishing-returns and equity sliders, and paste field reports.
-- **Metrics.** Volunteers deployed, lowest zone coverage, number of zones, solve time.
-- **Allocation table.** Coverage bars, fairness floors, required skills and the model's predicted needs.
-- **Response teams.** Which team goes where, skill match and distance.
-- **Map.** Zones sized by severity.
-- **Summary.** The plain-language plan.
+- **Status bar.** Solver status, whether the plan came from cache, triage method, and classifier F1.
+- **Readouts.** Volunteers deployed, lowest zone coverage, active zones, teams dispatched, solve time.
+- **Operations map.** Dark map with zones sized and colored by severity, plus arcs showing each team's route from the staging area.
+- **Zone board.** Coverage bar per zone with the fairness minimum marked, the model's predicted needs, and required skills.
+- **Team dispatch.** Which team goes where, skill match and distance.
+- **Triage feed.** Each field report with what the classifier read in it.
+- **Agent trace.** The live sequence of messages between the supervisor and its agents.
+- **Coordinator briefing.** The plan in plain language.
+
+Use the sidebar to switch scenarios, change the number of volunteers, tune the planning rules, and paste field reports. The plan updates immediately.
 
 ---
 
