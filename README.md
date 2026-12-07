@@ -7,6 +7,8 @@
 A multi-agent system that reads field reports, works out what each disaster zone needs,<br>
 and splits a limited pool of volunteers and specialist teams between zones fairly.
 
+## Deployment link: https://ai-agent-for-disaster-resource-and-volunteer-allocation-mwphvy.streamlit.app/
+
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
 ![PuLP](https://img.shields.io/badge/Optimization-PuLP%20%2F%20CBC-0A7A0A?style=for-the-badge)
